@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/google_auth.dart';
 import '../../core/cache/local_cache_db.dart';
@@ -26,6 +27,7 @@ class _AccountPageState extends State<AccountPage> {
 
   bool _loading = false;
   Map<String, dynamic>? _profile;
+  String _version = '';
 
   bool get _loggedIn => (_prefs.getString(ApiClient.tokenKey) ?? '').isNotEmpty;
 
@@ -33,6 +35,14 @@ class _AccountPageState extends State<AccountPage> {
   void initState() {
     super.initState();
     if (_loggedIn) _loadProfile();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => _version = info.version);
+    } catch (_) {}
   }
 
   @override
@@ -242,10 +252,14 @@ class _AccountPageState extends State<AccountPage> {
               onTap: _logout,
             ),
           const Divider(height: 28),
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Phiên bản'),
-            subtitle: const Text('NetTruyen v1.0.3 (không quảng cáo)'),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Phiên bản'),
+            subtitle: Text(
+              _version.isEmpty
+                  ? 'NetTruyen (không quảng cáo)'
+                  : 'NetTruyen v$_version (không quảng cáo)',
+            ),
           ),
         ],
       ),

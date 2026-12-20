@@ -25,8 +25,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      EXPECTED_VERSION_NAME: "1.0.3"
-      MIN_BUILD_NUMBER: "5"
+      VERSION_PREFIX: "1.0"
+      # Ban phat hanh truoc la 1.0.3 build 7 (versionCode 7), nen bat dau tu 8.
+      MIN_PATCH: "8"
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
 
@@ -156,7 +157,7 @@ jobs:
           p.write_text(txt, encoding="utf-8")
           PY
 
-      - name: Compute build number and stamp pubspec
+      - name: Compute next version and stamp pubspec
         id: version
         run: |
           set -euo pipefail
@@ -169,8 +170,8 @@ jobs:
           import subprocess
           from pathlib import Path
 
-          expected = os.environ["EXPECTED_VERSION_NAME"]
-          min_build = int(os.environ["MIN_BUILD_NUMBER"])
+          prefix = os.environ["VERSION_PREFIX"]
+          min_patch = int(os.environ["MIN_PATCH"])
 
           pubspec = Path("pubspec.yaml")
           text = pubspec.read_text(encoding="utf-8")
@@ -178,20 +179,21 @@ jobs:
           if not match:
               raise SystemExit("pubspec.yaml has no version: line")
 
-          current = match.group(1).strip("\"'")
-          version_name = current.split("+", 1)[0]
-          if version_name != expected:
-              raise SystemExit(
-                  f"expected pubspec version name {expected}, found {version_name}"
-              )
+          # Cac tag da co:
+          #   v1.0.8, v1.0.9, ...            -> patch = 8, 9, ...
+          #   v1.0.3.5, v1.0.3.6, v1.0.3.7   -> build cu, tinh la patch 5, 6, 7
+          #   v1.0.1, v1.0.2                 -> patch 1, 2
+          patch_re = re.compile(rf'^v{re.escape(prefix)}\.([0-9]+)$')
+          legacy_re = re.compile(rf'^v{re.escape(prefix)}\.3\.([0-9]+)$')
+          patches = []
+          for raw in os.environ.get("TAGS", "").splitlines():
+              tag = raw.strip()
+              if (m := patch_re.match(tag)):
+                  patches.append(int(m.group(1)))
+              elif (m := legacy_re.match(tag)):
+                  patches.append(int(m.group(1)))
 
-          tag_re = re.compile(rf'^v{re.escape(version_name)}\.([0-9]+)$')
-          builds = [
-              int(m.group(1))
-              for tag in os.environ.get("TAGS", "").splitlines()
-              if (m := tag_re.match(tag.strip()))
-          ]
-          build_number = max([min_build - 1] + builds) + 1
+          patch = max([min_patch - 1] + patches) + 1
 
           def tag_exists(tag: str) -> bool:
               result = subprocess.run(
@@ -202,12 +204,17 @@ jobs:
                   return result.returncode == 0
               raise SystemExit("git ls-remote failed: " + result.stderr.decode("utf-8", "replace"))
 
-          while tag_exists(f"v{version_name}.{build_number}"):
-              build_number += 1
+          while tag_exists(f"v{prefix}.{patch}"):
+              patch += 1
 
-          tag = f"v{version_name}.{build_number}"
-          previous_tag = f"v{version_name}.{build_number - 1}" if builds else ""
-          full_version = f"{version_name}+{build_number}"
+          version_name = f"{prefix}.{patch}"
+          full_version = f"{version_name}+{patch}"
+          tag = f"v{version_name}"
+          previous_tag = ""
+          for prev in range(patch - 1, 0, -1):
+              if tag_exists(f"v{prefix}.{prev}"):
+                  previous_tag = f"v{prefix}.{prev}"
+                  break
 
           new_text, count = re.subn(
               r'(?m)^version:\s*[^\s#]+', f"version: {full_version}", text, count=1
@@ -218,10 +225,11 @@ jobs:
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"version_name={version_name}\n")
-              out.write(f"build_number={build_number}\n")
+              out.write(f"build_number={patch}\n")
               out.write(f"full_version={full_version}\n")
               out.write(f"tag={tag}\n")
               out.write(f"previous_tag={previous_tag}\n")
+              out.write(f"apk_name=net-{version_name}.apk\n")
           PY
 
       - name: Install dependencies
@@ -231,27 +239,25 @@ jobs:
         env:
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
         run: |
-          flutter build apk --release --split-per-abi \
+          flutter build apk --release \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="${GOOGLE_SERVER_CLIENT_ID}"
 
       - name: Print APK signer fingerprint
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1)
-          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 2>/dev/null \
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk 2>/dev/null \
             | grep -E 'SHA-1|SHA-256'
 
-      - name: Rename split APKs
+      - name: Rename universal APK
         env:
-          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
         run: |
           set -euo pipefail
           mkdir -p dist
           rm -f dist/*.apk
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
-            [[ -f "$src" ]] || { echo "::error::missing $src"; exit 1; }
-            cp "$src" "dist/net-${VERSION_NAME}-${abi}.apk"
-          done
+          src="build/app/outputs/flutter-apk/app-release.apk"
+          [[ -f "$src" ]] || { echo "::error::missing $src"; exit 1; }
+          cp "$src" "dist/${APK_NAME}"
           ls -lh dist
 
       - name: Upload APK artifacts
@@ -265,7 +271,8 @@ jobs:
       - name: Create GitHub Release
         env:
           TAG: ${{ steps.version.outputs.tag }}
-          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
           PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
@@ -273,8 +280,12 @@ jobs:
           shopt -s nullglob
 
           assets=(dist/net-*.apk)
-          [[ ${#assets[@]} -eq 3 ]] || {
-            echo "::error::expected 3 renamed APKs, found ${#assets[@]}"
+          [[ ${#assets[@]} -eq 1 ]] || {
+            echo "::error::expected 1 APK, found ${#assets[@]}"
+            exit 1
+          }
+          [[ "${assets[0]}" == "dist/${APK_NAME}" ]] || {
+            echo "::error::unexpected APK name ${assets[0]}"
             exit 1
           }
 
@@ -288,7 +299,7 @@ jobs:
             fi
           fi
 
-          title="NetTruyen 1.0.3 (build ${BUILD_NUMBER})"
+          title="NetTruyen ${VERSION_NAME}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else

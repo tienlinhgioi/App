@@ -1,7 +1,7 @@
 name: comic_reader
 description: "App doc truyen tranh doc lap v1.0.1 - toi uu toc do, bo quang cao va SDK nang."
 publish_to: "none"
-version: 1.0.3+0
+version: 1.0.7+7
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -21,6 +21,7 @@ dependencies:
   google_nav_bar: ^5.0.7
   carousel_slider: ^5.0.0
   google_sign_in: ^6.2.1
+  package_info_plus: ^8.1.0
 
 dev_dependencies:
   flutter_test:
