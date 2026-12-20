@@ -129,16 +129,16 @@ jobs:
           txt = p.read_text(encoding="utf-8")
 
           if "signingConfigs {" not in txt:
-              block = """    signingConfigs {
-        release {
-            storeFile file("nettruyen.jks")
-            storePassword System.getenv("ANDROID_STORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }
-    }
-
-"""
+              block = (
+                  "    signingConfigs {\\n"
+                  "        release {\\n"
+                  '            storeFile file("nettruyen.jks")\\n'
+                  '            storePassword System.getenv("ANDROID_STORE_PASSWORD")\\n'
+                  '            keyAlias System.getenv("ANDROID_KEY_ALIAS")\\n'
+                  '            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\\n'
+                  "        }\\n"
+                  "    }\\n\\n"
+              )
               if "    buildTypes {" not in txt:
                   raise SystemExit("build.gradle has no buildTypes block")
               txt = txt.replace("    buildTypes {", block + "    buildTypes {", 1)
