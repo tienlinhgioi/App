@@ -21,7 +21,7 @@ class ComicReaderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Comic Reader v1.0.1',
+      title: 'NetTruyen',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
       darkTheme: ThemeData(

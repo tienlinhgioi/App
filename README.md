@@ -1,27 +1,40 @@
-# Comic Reader v1.0.1
+# NetTruyen (bản dựng lại, không quảng cáo)
 
-App đọc truyện tranh độc lập (version `1.0.1+2`), viết lại sạch từ kiến trúc & API contract của bản gốc nhưng **tách biệt hoàn toàn** (không AdMob, không Firebase, không OneSignal, không WebView nặng).
+App đọc truyện tranh viết lại sạch từ kiến trúc & API contract của NetTruyen 1.1.2,
+**tách biệt hoàn toàn** với bản gốc: không AdMob, không Firebase, không OneSignal, không WebView nặng.
 
-## Những lỗi bản gốc đã được sửa
-1. **Lỗi `LateInitializationError` ở `GlobalData.config`**: thay `static late Map` bằng `AppConfigService` có cache cục bộ + tải nền an toàn + `try/catch`.
-2. **Cache JSON lớn vào `SharedPreferences`**: chuyển sang **SQLite (`LocalCacheDb`)** có TTL, đồng thời lưu lịch sử đọc cục bộ tức thì.
-3. **Lệch key `fromJson`/`toJson` ở `DetailComicModel`**: bản gốc đọc `name/imageUrl/genres/description` nhưng ghi `title/thumbnail/genre/desc`; bản v1.0.1 đã đồng bộ hoàn toàn.
-4. **Gọi chồng API khi tìm kiếm**: thêm debounce 350ms + `CancelToken`.
-5. **Thiếu retry / log bừa**: dùng 1 `Dio` singleton với Bearer token interceptor, retry 1 lần khi timeout/5xx, bỏ `print()` trong release.
-6. **Tối ưu đọc truyện**: `ListView.builder` + `cacheExtent: 1200` + `memCacheWidth` theo độ phân giải màn hình + preload 2 ảnh tiếp theo + prefetch chương kế.
+- Version: `1.0.3` (build number tự tăng mỗi lần GitHub Actions chạy, bắt đầu từ 5 để tiếp nối versionCode 4 của bản cũ).
+- Tên app & icon launcher: lấy nguyên từ bản gốc (`assets/android-icons/`).
+- Logo/avatar trong app: y hệt bản gốc (`assets/images/`).
 
-## Cách build APK
-Môi trường Termux hiện không có Flutter/Android SDK nên không thể biên dịch APK trực tiếp trên máy này. Bạn có 2 cách:
+## Chức năng
 
-### Cách 1: Build trên GitHub Actions (khuyên dùng, không cần cài gì)
-1. Push thư mục `comic_reader_v1/` lên repo GitHub mới.
-2. Workflow `.github/workflows/build_apk.yml` sẽ tự động tạo wrapper Android, cài Flutter 3.27 và build file APK release (`--split-per-abi`).
-3. Tải APK trong mục **Actions → Artifacts**.
+- Trang chủ: Carousel Truyện Đề Cử + Mới Cập Nhật, phân trang vô hạn.
+- Chi tiết truyện: đọc từ đầu/mới nhất, theo dõi (đồng bộ `/follow/*`), thể loại, bình luận sticker/emoji + phản hồi.
+- Đọc truyện: preload ảnh, **tự động sang chương kế khi cuốn đến cuối**, lưu lịch sử local và gọi `/history/update` với đúng key `userguid/comicid/chapterid` để server cộng exp/linh thạch.
+- Thể loại: danh sách + lọc truyện theo thể loại.
+- Bookmark: Theo dõi (local + sync server) | Lịch sử đọc.
+- Tài khoản: đăng nhập email/password, sửa thông tin (`/user/update`), đổi mật khẩu (`/user/changePass`), thông báo, xóa cache, đăng xuất.
+- **Linh thạch**: xem số dư/cấp/điểm, điểm danh, vòng quay may mắn, lịch sử (`/coin/status`, `/coin/checkin`, `/coin/spin`, `/coin/logs`) — không quảng cáo.
+- Bình luận, phản hồi, thông báo, báo lỗi chương.
 
-### Cách 2: Build trên máy tính có Flutter
-```bash
-cd comic_reader_v1
-flutter create --org com.custom.comicreader --project-name comic_reader --platforms android .
-flutter pub get
-flutter build apk --release --split-per-abi
-```
+## Build & Release
+
+Môi trường Termux hiện không có Flutter/Android SDK nên không biên dịch tại máy.
+Mọi push lên `main` sẽ chạy `.github/workflows/build_apk.yml`:
+
+1. Tạo wrapper Android nếu thiếu.
+2. Chèn icon gốc + sửa `AndroidManifest.xml`: label `NetTruyen`, `android:icon`, `android:roundIcon`, quyền INTERNET.
+3. Tính build number mới (`max(tag v1.0.3.*, 4) + 1`) và ghi vào `pubspec.yaml` dạng `1.0.3+N`.
+4. `flutter build apk --release --split-per-abi`.
+5. Đổi tên APK thành `net-1.0.3-<abi>.apk` (arm64-v8a, armeabi-v7a, x86_64).
+6. Upload artifact + **tự tạo GitHub Release** `v1.0.3.N` kèm 3 APK.
+
+Có thể chạy tay tab **Actions → Build Android APK → Run workflow** (có thể nhập release notes).
+
+## Lưu ý kỹ thuật
+
+- `pubspec.yaml` luôn giữ `version: 1.0.3+0`; workflow tự stamp số build, không commit ngược lên repo.
+- Dùng Flutter 3.27.x (API `Color.withValues` yêu cầu tối thiểu 3.27).
+- Config API tải từ gist cố định, có cache và fallback `https://nettruyen17s.com/api/app`.
+- Cache chuyển sang SQLite có TTL (`LocalCacheDb`), không lưu JSON lớn trong SharedPreferences.

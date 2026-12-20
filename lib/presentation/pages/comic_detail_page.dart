@@ -64,6 +64,16 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   }
 
   Future<void> _loadFollowState() async {
+    // Nguon that la server khi da dang nhap (ban goc cung uu tien isfollowedcomic).
+    if (_userDs.isLogin) {
+      try {
+        final remote = await _userDs.isFollowed(widget.comicId);
+        if (mounted) setState(() => _followed = remote);
+        return;
+      } catch (_) {
+        // Fallback ve bookmark local.
+      }
+    }
     final cached = await _cacheDb.getJson('local_bookmarks_v1', allowExpired: true);
     if (cached is List) {
       final exists = cached.any((e) => e is Map && '${e['id']}' == '${widget.comicId}');

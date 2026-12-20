@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/cache/local_cache_db.dart';
+import '../../data/datasources/user_remote_datasource.dart';
 import '../../locator.dart';
 import 'comic_detail_page.dart';
 import 'history_page.dart';
@@ -15,6 +16,7 @@ class BookmarkPage extends StatefulWidget {
 
 class _BookmarkPageState extends State<BookmarkPage> {
   final _cacheDb = sl<LocalCacheDb>();
+  final _userDs = sl<UserRemoteDataSource>();
   List<Map<String, dynamic>> _bookmarks = const [];
 
   @override
@@ -25,9 +27,37 @@ class _BookmarkPageState extends State<BookmarkPage> {
 
   Future<void> _loadBookmarks() async {
     final cached = await _cacheDb.getJson('local_bookmarks_v1', allowExpired: true);
+    final local = (cached is List)
+        ? cached.whereType<Map<String, dynamic>>().toList()
+        : <Map<String, dynamic>>[];
     if (!mounted) return;
-    if (cached is List) {
-      setState(() => _bookmarks = cached.whereType<Map<String, dynamic>>().toList());
+    setState(() => _bookmarks = local);
+
+    // Dong bo danh sach theo doi tu server (ban goc /follow/list).
+    if (!_userDs.isLogin) return;
+    try {
+      final remote = await _userDs.getFollowList();
+      final merged = <String, Map<String, dynamic>>{
+        for (final b in local) '${b['id'] ?? 0}': b,
+      };
+      for (final item in remote) {
+        final raw = item is Map ? Map<String, dynamic>.from(item) : <String, dynamic>{};
+        final comic = raw['comic'] is Map
+            ? Map<String, dynamic>.from(raw['comic'] as Map)
+            : raw;
+        final id = '${comic['id'] ?? comic['comicId'] ?? 0}';
+        if (id == '0') continue;
+        merged[id] = {
+          'id': comic['id'] ?? comic['comicId'],
+          'name': comic['name'] ?? comic['title'] ?? '',
+          'imageUrl': comic['imageUrl'] ?? comic['thumbnail'] ?? comic['image'] ?? '',
+        };
+      }
+      final list = merged.values.toList();
+      await _cacheDb.setJson('local_bookmarks_v1', list, ttl: const Duration(days: 365));
+      if (mounted) setState(() => _bookmarks = list);
+    } catch (_) {
+      // Giu danh sach local neu server loi.
     }
   }
 

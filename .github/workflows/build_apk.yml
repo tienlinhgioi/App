@@ -2,12 +2,34 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Optional Markdown release notes (blank = auto generated)"
+        required: false
+        type: string
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      EXPECTED_VERSION_NAME: "1.0.3"
+      MIN_BUILD_NUMBER: "5"
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -25,25 +47,138 @@ jobs:
       - name: Generate Android wrapper if missing
         run: |
           if [ ! -d android ]; then
-            flutter create --org com.custom.comicreader --project-name comic_reader --platforms android .
+            flutter create \
+              --org com.custom.comicreader \
+              --project-name comic_reader \
+              --platforms android \
+              .
           fi
 
-      - name: Ensure INTERNET permission and app label in AndroidManifest
+      - name: Inject original launcher icons and app metadata
         run: |
-          python3 - <<'EOF'
+          set -euo pipefail
+
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for icon in ic_launcher ic_launcher_round; do
+              src="assets/android-icons/mipmap-${density}/${icon}.png"
+              dst="android/app/src/main/res/mipmap-${density}/${icon}.png"
+              [[ -f "$src" ]] || { echo "::error::missing $src"; exit 1; }
+              install -m 0644 -D "$src" "$dst"
+            done
+          done
+
+          # API 26+ otherwise prefers Flutter adaptive XML over our PNGs.
+          rm -f \
+            android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml \
+            android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          python3 - <<'PY'
           from pathlib import Path
+          import re
+
           p = Path("android/app/src/main/AndroidManifest.xml")
           txt = p.read_text(encoding="utf-8")
-          perms = (
-              '    <uses-permission android:name="android.permission.INTERNET"/>\n'
-              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
-          )
-          if "android.permission.INTERNET" not in txt:
-              txt = txt.replace("<application", perms + "    <application", 1)
-          txt = txt.replace('android:label="comic_reader"', 'android:label="NetTruyen"')
+
+          for perm in ("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"):
+              pattern = rf'<uses-permission\s+android:name="{re.escape(perm)}"\s*/>'
+              if not re.search(pattern, txt):
+                  txt = re.sub(
+                      r'(?=<application\b)',
+                      f'    <uses-permission android:name="{perm}"/>\n',
+                      txt,
+                      count=1,
+                  )
+
+          attrs = {
+              "android:label": "NetTruyen",
+              "android:icon": "@mipmap/ic_launcher",
+              "android:roundIcon": "@mipmap/ic_launcher_round",
+          }
+
+          def patch_application(match: re.Match) -> str:
+              tag = match.group(0)
+              for name, value in attrs.items():
+                  attr_pattern = rf'{re.escape(name)}="[^"]*"'
+                  if re.search(attr_pattern, tag):
+                      tag = re.sub(attr_pattern, f'{name}="{value}"', tag, count=1)
+                  else:
+                      tag = tag.replace("<application", f'<application {name}="{value}"', 1)
+              return tag
+
+          txt, count = re.subn(r'<application\b[^>]*>', patch_application, txt, count=1)
+          if count != 1:
+              raise SystemExit("AndroidManifest.xml has no <application> tag")
+
           p.write_text(txt, encoding="utf-8")
-          print(txt)
-          EOF
+          PY
+
+      - name: Compute build number and stamp pubspec
+        id: version
+        run: |
+          set -euo pipefail
+          TAGS="$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --paginate --jq '.[].name')"
+          export TAGS
+
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          expected = os.environ["EXPECTED_VERSION_NAME"]
+          min_build = int(os.environ["MIN_BUILD_NUMBER"])
+
+          pubspec = Path("pubspec.yaml")
+          text = pubspec.read_text(encoding="utf-8")
+          match = re.search(r'(?m)^version:\s*([^\s#]+)', text)
+          if not match:
+              raise SystemExit("pubspec.yaml has no version: line")
+
+          current = match.group(1).strip("\"'")
+          version_name = current.split("+", 1)[0]
+          if version_name != expected:
+              raise SystemExit(
+                  f"expected pubspec version name {expected}, found {version_name}"
+              )
+
+          tag_re = re.compile(rf'^v{re.escape(version_name)}\.([0-9]+)$')
+          builds = [
+              int(m.group(1))
+              for tag in os.environ.get("TAGS", "").splitlines()
+              if (m := tag_re.match(tag.strip()))
+          ]
+          build_number = max([min_build - 1] + builds) + 1
+
+          def tag_exists(tag: str) -> bool:
+              result = subprocess.run(
+                  ["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/{tag}"],
+                  capture_output=True,
+              )
+              if result.returncode in (0, 2):
+                  return result.returncode == 0
+              raise SystemExit("git ls-remote failed: " + result.stderr.decode("utf-8", "replace"))
+
+          while tag_exists(f"v{version_name}.{build_number}"):
+              build_number += 1
+
+          tag = f"v{version_name}.{build_number}"
+          previous_tag = f"v{version_name}.{build_number - 1}" if builds else ""
+          full_version = f"{version_name}+{build_number}"
+
+          new_text, count = re.subn(
+              r'(?m)^version:\s*[^\s#]+', f"version: {full_version}", text, count=1
+          )
+          if count != 1:
+              raise SystemExit("failed to stamp pubspec version")
+          pubspec.write_text(new_text, encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_name={version_name}\n")
+              out.write(f"build_number={build_number}\n")
+              out.write(f"full_version={full_version}\n")
+              out.write(f"tag={tag}\n")
+              out.write(f"previous_tag={previous_tag}\n")
+          PY
 
       - name: Install dependencies
         run: flutter pub get
@@ -51,8 +186,63 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release --split-per-abi
 
+      - name: Rename split APKs
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          rm -f dist/*.apk
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            [[ -f "$src" ]] || { echo "::error::missing $src"; exit 1; }
+            cp "$src" "dist/net-${VERSION_NAME}-${abi}.apk"
+          done
+          ls -lh dist
+
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: comic-reader-v1.1.0-apk
-          path: build/app/outputs/flutter-apk/*.apk
+          name: ${{ steps.version.outputs.tag }}-apk
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create GitHub Release
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          assets=(dist/net-*.apk)
+          [[ ${#assets[@]} -eq 3 ]] || {
+            echo "::error::expected 3 renamed APKs, found ${#assets[@]}"
+            exit 1
+          }
+
+          if [[ -n "${RELEASE_NOTES}" ]]; then
+            printf '%s\n' "${RELEASE_NOTES}" > release-notes.md
+            notes_args=(--notes-file release-notes.md)
+          else
+            notes_args=(--generate-notes)
+            if [[ -n "${PREVIOUS_TAG}" ]]; then
+              notes_args+=(--notes-start-tag "${PREVIOUS_TAG}")
+            fi
+          fi
+
+          title="NetTruyen 1.0.3 (build ${BUILD_NUMBER})"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$title" \
+              --latest \
+              "${notes_args[@]}" \
+              "${assets[@]}"
+          fi

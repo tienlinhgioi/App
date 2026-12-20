@@ -4,6 +4,9 @@ import '../../core/cache/local_cache_db.dart';
 import '../../core/network/api_client.dart';
 import '../../data/datasources/user_remote_datasource.dart';
 import '../../locator.dart';
+import 'account_edit_page.dart';
+import 'change_password_page.dart';
+import 'coin_page.dart';
 import 'notifications_page.dart';
 
 class AccountPage extends StatefulWidget {
@@ -76,6 +79,7 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _logout() async {
+    await _userDs.logout();
     await _prefs.remove(ApiClient.tokenKey);
     await _prefs.remove(UserRemoteDataSource.userGuidKey);
     if (!mounted) return;
@@ -147,6 +151,32 @@ class _AccountPageState extends State<AccountPage> {
             const SizedBox(height: 16),
           ],
           ListTile(
+            leading: const Icon(Icons.monetization_on_outlined, color: Colors.amber),
+            title: const Text('Linh thạch (điểm danh / quay may mắn)'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CoinPage()),
+            ),
+          ),
+          if (_loggedIn) ...[
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Sửa thông tin tài khoản'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountEditPage()),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.password_outlined),
+              title: const Text('Đổi mật khẩu'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ChangePasswordPage()),
+              ),
+            ),
+          ],
+          ListTile(
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Thông báo'),
             trailing: const Icon(Icons.chevron_right),
@@ -173,7 +203,7 @@ class _AccountPageState extends State<AccountPage> {
           const ListTile(
             leading: Icon(Icons.info_outline),
             title: Text('Phiên bản'),
-            subtitle: Text('NetTruyen Custom v1.1.0 (không quảng cáo)'),
+            subtitle: const Text('NetTruyen v1.0.3 (không quảng cáo)'),
           ),
         ],
       ),

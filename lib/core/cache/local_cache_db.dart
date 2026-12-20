@@ -81,6 +81,12 @@ class LocalCacheDb {
     }
   }
 
+  /// Xoa 1 key cache (dung khi can lam moi ngay, vi du sau checkin/quay linh thach).
+  Future<void> removeJson(String key) async {
+    final db = await database;
+    await db.delete(_tableCache, where: 'cache_key = ?', whereArgs: [key]);
+  }
+
   Future<void> clearExpired() async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
