@@ -112,6 +112,49 @@ jobs:
           p.write_text(txt, encoding="utf-8")
           PY
 
+      - name: Configure fixed release signing
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/nettruyen.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/build.gradle")
+          txt = p.read_text(encoding="utf-8")
+
+          if "signingConfigs {" not in txt:
+              block = """    signingConfigs {
+        release {
+            storeFile file("nettruyen.jks")
+            storePassword System.getenv("ANDROID_STORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+
+"""
+              if "    buildTypes {" not in txt:
+                  raise SystemExit("build.gradle has no buildTypes block")
+              txt = txt.replace("    buildTypes {", block + "    buildTypes {", 1)
+
+          txt, count = re.subn(
+              r'(release\s*\{[^}]*?signingConfig\s+)signingConfigs\.debug',
+              r'\1signingConfigs.release',
+              txt,
+              count=1,
+              flags=re.S,
+          )
+          if count != 1:
+              raise SystemExit("could not switch release to signingConfigs.release")
+          p.write_text(txt, encoding="utf-8")
+          PY
+
       - name: Compute build number and stamp pubspec
         id: version
         run: |
@@ -189,6 +232,12 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="${GOOGLE_SERVER_CLIENT_ID}"
+
+      - name: Print APK signer fingerprint
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | head -1)
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 2>/dev/null \
+            | grep -E 'SHA-1|SHA-256'
 
       - name: Rename split APKs
         env:
