@@ -38,6 +38,10 @@ class ChapterSummaryModel extends Equatable {
 class DetailComicModel extends Equatable {
   final String name;
   final String imageUrl;
+  final String viewCount;
+  final int followCount;
+  final int commentCount;
+  final String statusText;
   final List<GenreModel> genres;
   final String description;
   final List<ChapterSummaryModel> chapters;
@@ -48,6 +52,10 @@ class DetailComicModel extends Equatable {
     required this.genres,
     required this.description,
     required this.chapters,
+    this.viewCount = '',
+    this.followCount = 0,
+    this.commentCount = 0,
+    this.statusText = '',
   });
 
   factory DetailComicModel.fromJson(Map<String, dynamic> json) {
@@ -57,6 +65,10 @@ class DetailComicModel extends Equatable {
     return DetailComicModel(
       name: (json['name'] ?? '').toString(),
       imageUrl: (json['imageUrl'] ?? '').toString(),
+      viewCount: (json['viewCount'] ?? '').toString(),
+      followCount: (json['followCount'] is num) ? (json['followCount'] as num).toInt() : 0,
+      commentCount: (json['commentCount'] is num) ? (json['commentCount'] as num).toInt() : 0,
+      statusText: (json['status_t'] ?? json['status'] ?? '').toString(),
       genres: rawGenres is List
           ? rawGenres.whereType<Map<String, dynamic>>().map(GenreModel.fromJson).toList()
           : const [],
@@ -71,11 +83,15 @@ class DetailComicModel extends Equatable {
   Map<String, dynamic> toJson() => {
         'name': name,
         'imageUrl': imageUrl,
+        'viewCount': viewCount,
+        'followCount': followCount,
+        'commentCount': commentCount,
+        'status_t': statusText,
         'genres': genres.map((g) => g.toJson()).toList(),
         'description': description,
         'chapters': chapters.map((c) => c.toJson()).toList(),
       };
 
   @override
-  List<Object?> get props => [name, imageUrl, genres, description, chapters];
+  List<Object?> get props => [name, imageUrl, viewCount, followCount, commentCount, statusText, genres, description, chapters];
 }

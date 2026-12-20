@@ -40,7 +40,7 @@ jobs:
           )
           if "android.permission.INTERNET" not in txt:
               txt = txt.replace("<application", perms + "    <application", 1)
-          txt = txt.replace('android:label="comic_reader"', 'android:label="Comic Reader"')
+          txt = txt.replace('android:label="comic_reader"', 'android:label="NetTruyen"')
           p.write_text(txt, encoding="utf-8")
           print(txt)
           EOF
@@ -54,5 +54,5 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: comic-reader-v1.0.2-apk
+          name: comic-reader-v1.1.0-apk
           path: build/app/outputs/flutter-apk/*.apk

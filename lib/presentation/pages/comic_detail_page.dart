@@ -1,9 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../core/cache/local_cache_db.dart';
 import '../../data/datasources/comic_remote_datasource.dart';
+import '../../data/datasources/user_remote_datasource.dart';
 import '../../data/models/detail_comic_model.dart';
 import '../../locator.dart';
 import 'comment_page.dart';
+import 'genre_comics_page.dart';
 import 'reader_page.dart';
 
 class ComicDetailPage extends StatefulWidget {
@@ -24,14 +27,19 @@ class ComicDetailPage extends StatefulWidget {
 
 class _ComicDetailPageState extends State<ComicDetailPage> {
   final _ds = sl<ComicRemoteDataSource>();
+  final _userDs = sl<UserRemoteDataSource>();
+  final _cacheDb = sl<LocalCacheDb>();
+
   DetailComicModel? _detail;
   bool _loading = true;
+  bool _followed = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadFollowState();
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
@@ -53,6 +61,50 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadFollowState() async {
+    final cached = await _cacheDb.getJson('local_bookmarks_v1', allowExpired: true);
+    if (cached is List) {
+      final exists = cached.any((e) => e is Map && '${e['id']}' == '${widget.comicId}');
+      if (mounted) setState(() => _followed = exists);
+    }
+  }
+
+  Future<void> _toggleFollow() async {
+    final next = !_followed;
+    setState(() => _followed = next);
+    final raw = await _cacheDb.getJson('local_bookmarks_v1', allowExpired: true);
+    final list = (raw is List)
+        ? raw.whereType<Map<String, dynamic>>().where((e) => '${e['id']}' != '${widget.comicId}').toList()
+        : <Map<String, dynamic>>[];
+    if (next) {
+      list.insert(0, {
+        'id': widget.comicId,
+        'name': _detail?.name ?? widget.initialTitle,
+        'imageUrl': _detail?.imageUrl.isNotEmpty == true ? _detail!.imageUrl : widget.initialImageUrl,
+      });
+    }
+    await _cacheDb.setJson('local_bookmarks_v1', list, ttl: const Duration(days: 365));
+    try {
+      await _userDs.toggleFollow(widget.comicId);
+    } catch (_) {
+      // Van giu bookmark local neu chua dang nhap
+    }
+  }
+
+  void _openChapter(int chapterId) {
+    final detail = _detail;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReaderPage(
+          chapterId: chapterId.toString(),
+          comicId: widget.comicId,
+          comicName: detail?.name ?? widget.initialTitle,
+          comicImageUrl: detail?.imageUrl.isNotEmpty == true ? detail!.imageUrl : widget.initialImageUrl,
+        ),
+      ),
+    );
   }
 
   @override
@@ -99,8 +151,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                                     imageUrl: detail?.imageUrl.isNotEmpty == true
                                         ? detail!.imageUrl
                                         : widget.initialImageUrl,
-                                    width: 110,
-                                    height: 155,
+                                    width: 112,
+                                    height: 158,
                                     fit: BoxFit.cover,
                                     memCacheWidth: 320,
                                   ),
@@ -114,15 +166,34 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                                         detail?.name ?? widget.initialTitle,
                                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                                       ),
+                                      const SizedBox(height: 6),
+                                      if (detail != null)
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 4,
+                                          children: [
+                                            if (detail.statusText.isNotEmpty)
+                                              Text(detail.statusText, style: const TextStyle(fontSize: 12, color: Colors.amber)),
+                                            if (detail.viewCount.isNotEmpty)
+                                              Text('👁 ${detail.viewCount}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                                            if (detail.followCount > 0)
+                                              Text('❤ ${detail.followCount}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                                          ],
+                                        ),
                                       const SizedBox(height: 8),
                                       if (detail != null && detail.genres.isNotEmpty)
                                         Wrap(
                                           spacing: 6,
                                           runSpacing: 6,
                                           children: detail.genres
-                                              .map((g) => Chip(
+                                              .map((g) => ActionChip(
                                                     label: Text(g.name, style: const TextStyle(fontSize: 11)),
                                                     visualDensity: VisualDensity.compact,
+                                                    onPressed: () => Navigator.of(context).push(
+                                                      MaterialPageRoute(
+                                                        builder: (_) => GenreComicsPage(genreId: g.id, genreName: g.name),
+                                                      ),
+                                                    ),
                                                   ))
                                               .toList(),
                                         ),
@@ -131,7 +202,34 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
+                            if (detail != null && detail.chapters.isNotEmpty)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: () => _openChapter(detail.chapters.last.id),
+                                      icon: const Icon(Icons.menu_book_rounded),
+                                      label: const Text('Đọc từ đầu'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FilledButton.tonalIcon(
+                                      onPressed: () => _openChapter(detail.chapters.first.id),
+                                      icon: const Icon(Icons.bolt_rounded),
+                                      label: const Text('Mới nhất'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton.filledTonal(
+                                    onPressed: _toggleFollow,
+                                    icon: Icon(_followed ? Icons.favorite : Icons.favorite_border, color: _followed ? Colors.redAccent : null),
+                                    tooltip: _followed ? 'Bỏ theo dõi' : 'Theo dõi',
+                                  ),
+                                ],
+                              ),
+                            const SizedBox(height: 14),
                             if (detail != null) ...[
                               Text(detail.description, style: const TextStyle(height: 1.45)),
                               const SizedBox(height: 20),
@@ -146,18 +244,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                                   title: Text(ch.title),
                                   subtitle: ch.time.isNotEmpty ? Text(ch.time) : null,
                                   trailing: const Icon(Icons.chevron_right),
-                                  onTap: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => ReaderPage(
-                                          chapterId: ch.id.toString(),
-                                          comicId: widget.comicId,
-                                          comicName: detail.name,
-                                          comicImageUrl: detail.imageUrl,
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  onTap: () => _openChapter(ch.id),
                                 ),
                               ),
                             ],

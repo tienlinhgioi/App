@@ -6,6 +6,10 @@ class ComicModel extends Equatable {
   final String description;
   final String imageUrl;
   final String detailUrl;
+  final String viewCount;
+  final int followCount;
+  final int commentCount;
+  final String statusText;
   final List<Map<String, String>> chapters;
 
   const ComicModel({
@@ -15,6 +19,10 @@ class ComicModel extends Equatable {
     required this.imageUrl,
     required this.detailUrl,
     required this.chapters,
+    this.viewCount = '',
+    this.followCount = 0,
+    this.commentCount = 0,
+    this.statusText = '',
   });
 
   factory ComicModel.fromJson(Map<String, dynamic> json) {
@@ -24,7 +32,9 @@ class ComicModel extends Equatable {
       for (final item in rawChapters) {
         if (item is Map) {
           parsedChapters.add({
+            'id': (item['id'] ?? '').toString(),
             'title': (item['title'] ?? '').toString(),
+            'time': (item['time'] ?? '').toString(),
           });
         }
       }
@@ -36,6 +46,10 @@ class ComicModel extends Equatable {
       description: (json['description'] ?? 'Mô tả đang được cập nhật').toString(),
       imageUrl: (json['imageUrl'] ?? '').toString(),
       detailUrl: (json['detail_url'] ?? '').toString(),
+      viewCount: (json['viewCount'] ?? '').toString(),
+      followCount: (json['followCount'] is num) ? (json['followCount'] as num).toInt() : 0,
+      commentCount: (json['commentCount'] is num) ? (json['commentCount'] as num).toInt() : 0,
+      statusText: (json['status_t'] ?? json['status'] ?? '').toString(),
       chapters: parsedChapters,
     );
   }
@@ -46,11 +60,15 @@ class ComicModel extends Equatable {
         'description': description,
         'imageUrl': imageUrl,
         'detail_url': detailUrl,
+        'viewCount': viewCount,
+        'followCount': followCount,
+        'commentCount': commentCount,
+        'status_t': statusText,
         'chapters': chapters,
       };
 
   String get latestChapterTitle => chapters.isNotEmpty ? (chapters.first['title'] ?? '') : '';
 
   @override
-  List<Object?> get props => [id, name, description, imageUrl, detailUrl, chapters];
+  List<Object?> get props => [id, name, description, imageUrl, detailUrl, viewCount, followCount, commentCount, statusText, chapters];
 }

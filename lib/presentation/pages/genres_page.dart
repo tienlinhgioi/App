@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../data/datasources/comic_remote_datasource.dart';
 import '../../data/models/genre_model.dart';
 import '../../locator.dart';
+import 'genre_comics_page.dart';
 
 class GenresPage extends StatefulWidget {
   const GenresPage({super.key});
@@ -63,8 +64,13 @@ class _GenresPageState extends State<GenresPage> {
                           (g) => ActionChip(
                             label: Text(g.name),
                             onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Đã chọn thể loại: ${g.name} (#${g.id})')),
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => GenreComicsPage(
+                                    genreId: g.id,
+                                    genreName: g.name,
+                                  ),
+                                ),
                               );
                             },
                           ),
