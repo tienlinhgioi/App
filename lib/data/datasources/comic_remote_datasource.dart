@@ -114,6 +114,57 @@ class ComicRemoteDataSource {
     }
   }
 
+  /// Danh sach nang cao theo bo loc cua ban goc (/comic/listadv):
+  /// gender=boy/girl, sort, status, title, genres.
+  Future<List<ComicModel>> getComicsAdvanced({
+    int page = 1,
+    String? gender,
+    String? sort,
+    String? status,
+    String? title,
+    String? genres,
+    bool forceRefresh = false,
+  }) async {
+    final params = <String, dynamic>{'page': page};
+    if (gender != null && gender.isNotEmpty) params['gender'] = gender;
+    if (sort != null && sort.isNotEmpty) params['sort'] = sort;
+    if (status != null && status.isNotEmpty) params['status'] = status;
+    if (title != null && title.isNotEmpty) params['title'] = title;
+    if (genres != null && genres.isNotEmpty) params['genres'] = genres;
+
+    final cacheKey = 'comics_adv_${params.values.join('_')}';
+    if (!forceRefresh) {
+      final cached = await cacheDb.getJson(cacheKey);
+      if (cached is List) {
+        return cached.whereType<Map<String, dynamic>>().map(ComicModel.fromJson).toList();
+      }
+    }
+
+    final base = await _ensureBase();
+    try {
+      final res = await apiClient.dio.get(
+        '$base/comic/listadv',
+        queryParameters: params,
+      );
+      final list = _extractList(res.data)
+          .whereType<Map<String, dynamic>>()
+          .map(ComicModel.fromJson)
+          .toList();
+      await cacheDb.setJson(
+        cacheKey,
+        list.map((e) => e.toJson()).toList(),
+        ttl: const Duration(minutes: 10),
+      );
+      return list;
+    } on DioException catch (e) {
+      final stale = await cacheDb.getJson(cacheKey, allowExpired: true);
+      if (stale is List) {
+        return stale.whereType<Map<String, dynamic>>().map(ComicModel.fromJson).toList();
+      }
+      throw _mapDioError(e);
+    }
+  }
+
   Future<List<GenreModel>> getGenres({bool forceRefresh = false}) async {
     const cacheKey = 'genres_all';
     if (!forceRefresh) {

@@ -24,17 +24,38 @@ class ComicReaderApp extends StatelessWidget {
       title: 'NetTruyen',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
+      // Mau sac theo ban goc NetTruyen 1.1.2: nen toi #17181C, nhan xanh #2196F3.
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        colorSchemeSeed: Colors.indigo,
-        scaffoldBackgroundColor: const Color(0xFF0F1115),
-        cardColor: const Color(0xFF181B22),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2196F3),
+          brightness: Brightness.dark,
+        ).copyWith(
+          primary: const Color(0xFF2196F3),
+          onPrimary: Colors.white,
+          secondary: const Color(0xFF2196F3),
+          surface: const Color(0xFF1E2027),
+          onSurface: Colors.white,
+        ),
+        scaffoldBackgroundColor: const Color(0xFF17181C),
+        cardColor: const Color(0xFF1E2027),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF1E2027),
+          surfaceTintColor: Colors.transparent,
+        ),
       ),
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
-        colorSchemeSeed: Colors.indigo,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2196F3),
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: const Color(0xFF2196F3),
+          onPrimary: Colors.white,
+          secondary: const Color(0xFF2196F3),
+        ),
       ),
       home: const MainShellPage(),
     );
