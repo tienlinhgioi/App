@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/auth/google_auth.dart';
 import 'core/cache/local_cache_db.dart';
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
@@ -37,4 +38,6 @@ Future<void> setupLocator() async {
       cacheDb: sl(),
     ),
   );
+
+  sl.registerLazySingleton<GoogleAuthService>(() => GoogleAuthService());
 }

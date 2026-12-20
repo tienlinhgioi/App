@@ -37,4 +37,5 @@ Có thể chạy tay tab **Actions → Build Android APK → Run workflow** (có
 - `pubspec.yaml` luôn giữ `version: 1.0.3+0`; workflow tự stamp số build, không commit ngược lên repo.
 - Dùng Flutter 3.27.x (API `Color.withValues` yêu cầu tối thiểu 3.27).
 - Config API tải từ gist cố định, có cache và fallback `https://nettruyen17s.com/api/app`.
+- Đăng nhập Google: đặt secret repo `GOOGLE_SERVER_CLIENT_ID` (Web client ID) trong Settings → Secrets → Actions. Workflow truyền vào app qua `--dart-define`. Cần đăng ký SHA-1 của keystore ký APK vào OAuth client Android trong Google Cloud; nếu chưa có, nút Google báo "chưa cấu hình" và các chức năng khác vẫn dùng bình thường.
 - Cache chuyển sang SQLite có TTL (`LocalCacheDb`), không lưu JSON lớn trong SharedPreferences.

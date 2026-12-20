@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/auth/google_auth.dart';
 import '../../core/cache/local_cache_db.dart';
 import '../../core/network/api_client.dart';
 import '../../data/datasources/user_remote_datasource.dart';
@@ -78,6 +79,38 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _loginGoogle() async {
+    if (!GoogleAuthConfig.isConfigured) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa cấu hình Google Login (thiếu GOOGLE_SERVER_CLIENT_ID)')),
+      );
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final authCode = await sl<GoogleAuthService>().signInForAuthCode();
+      if (authCode == null) {
+        if (mounted) setState(() => _loading = false);
+        return; // Nguoi dung huy
+      }
+      final res = await _userDs.loginGoogle(authCode);
+      if (!mounted) return;
+      await _loadProfile();
+      setState(() => _loading = false);
+      final message = (res['message'] ?? '').toString();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message.isEmpty ? 'Đăng nhập thành công!' : message)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đăng nhập Google thất bại: $e')),
+      );
+    }
+  }
+
   Future<void> _logout() async {
     await _userDs.logout();
     await _prefs.remove(ApiClient.tokenKey);
@@ -142,6 +175,15 @@ class _AccountPageState extends State<AccountPage> {
                         child: _loading
                             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                             : const Text('Đăng nhập'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _loading ? null : _loginGoogle,
+                        icon: const Icon(Icons.login),
+                        label: const Text('Đăng nhập bằng Google'),
                       ),
                     ),
                   ],
