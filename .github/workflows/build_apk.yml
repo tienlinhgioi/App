@@ -60,7 +60,7 @@ jobs:
 
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             for icon in ic_launcher ic_launcher_round; do
-              src="assets/android-icons/mipmap-${density}/${icon}.png"
+              src="assets/android_icons/mipmap-${density}/${icon}.png"
               dst="android/app/src/main/res/mipmap-${density}/${icon}.png"
               [[ -f "$src" ]] || { echo "::error::missing $src"; exit 1; }
               install -m 0644 -D "$src" "$dst"
