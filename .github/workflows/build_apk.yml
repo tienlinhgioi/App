@@ -73,8 +73,9 @@ jobs:
             android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 
           python3 - <<'PY'
-          from pathlib import Path
+          import os
           import re
+          from pathlib import Path
 
           p = Path("android/app/src/main/AndroidManifest.xml")
           txt = p.read_text(encoding="utf-8")
@@ -122,33 +123,33 @@ jobs:
           set -euo pipefail
           echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/nettruyen.jks
           python3 - <<'PY'
-          from pathlib import Path
+          import os
           import re
+          from pathlib import Path
 
           p = Path("android/app/build.gradle")
           txt = p.read_text(encoding="utf-8")
 
-          if "signingConfigs {" not in txt:
+          if "nettruyen.jks" not in txt:
               block = (
-                  "    signingConfigs {\\n"
-                  "        release {\\n"
-                  '            storeFile file("nettruyen.jks")\\n'
-                  '            storePassword System.getenv("ANDROID_STORE_PASSWORD")\\n'
-                  '            keyAlias System.getenv("ANDROID_KEY_ALIAS")\\n'
-                  '            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\\n'
-                  "        }\\n"
-                  "    }\\n\\n"
+                  "    signingConfigs {\n"
+                  "        release {\n"
+                  '            storeFile = file("nettruyen.jks")\n'
+                  f'            storePassword = {os.environ["ANDROID_STORE_PASSWORD"]!r}\n'
+                  f'            keyAlias = {os.environ["ANDROID_KEY_ALIAS"]!r}\n'
+                  f'            keyPassword = {os.environ["ANDROID_KEY_PASSWORD"]!r}\n'
+                  "        }\n"
+                  "    }\n\n"
               )
               if "    buildTypes {" not in txt:
                   raise SystemExit("build.gradle has no buildTypes block")
               txt = txt.replace("    buildTypes {", block + "    buildTypes {", 1)
 
           txt, count = re.subn(
-              r'(release\s*\{[^}]*?signingConfig\s+)signingConfigs\.debug',
-              r'\1signingConfigs.release',
+              r'signingConfig\s*=\s*signingConfigs\.debug',
+              "signingConfig = signingConfigs.release",
               txt,
               count=1,
-              flags=re.S,
           )
           if count != 1:
               raise SystemExit("could not switch release to signingConfigs.release")
