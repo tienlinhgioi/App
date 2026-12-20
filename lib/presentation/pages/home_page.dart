@@ -66,7 +66,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Comic Reader v1.0.1'),
+        title: const Text('Comic Reader v1.0.2'),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())

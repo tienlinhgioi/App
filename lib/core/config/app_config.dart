@@ -14,7 +14,11 @@ class AppConfig {
     required this.websiteUrl,
   });
 
-  String get apiAppPrefix => '$apiBaseUrl/api/app';
+  String get apiAppPrefix {
+    final clean = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (clean.endsWith('/api/app')) return clean;
+    return '$clean/api/app';
+  }
 
   factory AppConfig.fromJson(Map<String, dynamic> json) {
     final api = (json['api'] ?? '').toString().trim().replaceAll(RegExp(r'/+$'), '');
@@ -30,19 +34,23 @@ class AppConfig {
         'website': websiteUrl,
       };
 
-  static const AppConfig empty = AppConfig(apiBaseUrl: '', websiteUrl: '');
+  static const AppConfig defaultConfig = AppConfig(
+    apiBaseUrl: 'https://nettruyen17s.com/api/app',
+    websiteUrl: 'https://nettruyen17s.com',
+  );
+
   bool get isValid => apiBaseUrl.startsWith('http');
 }
 
 class AppConfigService {
-  static const String _cacheKey = 'app_config_cache_v1';
+  static const String _cacheKey = 'app_config_cache_v2';
   static const String _remoteConfigUrl =
       'https://gist.github.com/NetTruyenOfficial/63b204407d5a8fda2a83a39e6e294e46/raw';
 
   final Dio _dio;
   final SharedPreferences _prefs;
 
-  AppConfig _current = AppConfig.empty;
+  AppConfig _current = AppConfig.defaultConfig;
   AppConfig get current => _current;
 
   AppConfigService({
@@ -82,7 +90,7 @@ class AppConfigService {
       if (response.statusCode == 200 && response.data != null) {
         final decoded = jsonDecode(response.data!) as Map<String, dynamic>;
         final cfg = AppConfig.fromJson(decoded);
-        if (cfg.isValid) {
+        if (cfg.isValid && !cfg.apiBaseUrl.contains('ntapis.shop')) {
           _current = cfg;
           await _prefs.setString(_cacheKey, jsonEncode(cfg.toJson()));
           return cfg;

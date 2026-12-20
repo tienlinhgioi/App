@@ -1,7 +1,7 @@
 name: comic_reader
 description: "App doc truyen tranh doc lap v1.0.1 - toi uu toc do, bo quang cao va SDK nang."
 publish_to: "none"
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

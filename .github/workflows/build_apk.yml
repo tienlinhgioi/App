@@ -28,6 +28,23 @@ jobs:
             flutter create --org com.custom.comicreader --project-name comic_reader --platforms android .
           fi
 
+      - name: Ensure INTERNET permission and app label in AndroidManifest
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          txt = p.read_text(encoding="utf-8")
+          perms = (
+              '    <uses-permission android:name="android.permission.INTERNET"/>\n'
+              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
+          )
+          if "android.permission.INTERNET" not in txt:
+              txt = txt.replace("<application", perms + "    <application", 1)
+          txt = txt.replace('android:label="comic_reader"', 'android:label="Comic Reader"')
+          p.write_text(txt, encoding="utf-8")
+          print(txt)
+          EOF
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -37,5 +54,5 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: comic-reader-v1.0.1-apk
+          name: comic-reader-v1.0.2-apk
           path: build/app/outputs/flutter-apk/*.apk

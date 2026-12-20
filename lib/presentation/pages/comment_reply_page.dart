@@ -228,8 +228,9 @@ class _CommentReplyPageState extends State<CommentReplyPage> {
   Widget _buildStickerGrid() {
     final urls = <String>[];
     for (final e in _emojis) {
-      if (e is Map && e['items'] is List) {
-        for (final sub in (e['items'] as List)) {
+      if (e is Map && (e['data'] is List || e['items'] is List)) {
+        final items = (e['data'] ?? e['items']) as List;
+        for (final sub in items) {
           final u = sub is Map ? (sub['image'] ?? sub['url'] ?? '').toString() : '';
           if (u.startsWith('http')) urls.add(u);
         }

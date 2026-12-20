@@ -237,7 +237,9 @@ class _CommentPageState extends State<CommentPage> {
 
   Widget _buildEmojiPicker() {
     final flatStickers = _extractStickerItems(_emojis, _selectedStickerPack);
-    final hasPacks = _emojis.isNotEmpty && _emojis.first is Map && (_emojis.first as Map).containsKey('items');
+    final hasPacks = _emojis.isNotEmpty &&
+        _emojis.first is Map &&
+        ((_emojis.first as Map).containsKey('data') || (_emojis.first as Map).containsKey('items'));
 
     return Container(
       height: 240,
@@ -304,9 +306,10 @@ class _CommentPageState extends State<CommentPage> {
   List<String> _extractStickerItems(List<dynamic> raw, int packIndex) {
     if (raw.isEmpty) return const [];
     final first = raw.first;
-    // Truong hop API tra theo nhom: [{name, items: [{image: "..."}]}]
-    if (first is Map && first['items'] is List && packIndex < raw.length) {
-      final items = (raw[packIndex] as Map)['items'] as List;
+    // API that (nettruyen17s.com/api/app/comment/emojis): [{name, code, image, data: [{code, image}]}]
+    if (first is Map && (first['data'] is List || first['items'] is List) && packIndex < raw.length) {
+      final pack = raw[packIndex] as Map;
+      final items = (pack['data'] ?? pack['items']) as List;
       return items
           .map((e) => e is Map ? (e['image'] ?? e['url'] ?? '').toString() : '')
           .where((s) => s.startsWith('http'))
