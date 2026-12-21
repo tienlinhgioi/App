@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
+import 'package:line_icons/line_icons.dart';
 import 'account_page.dart';
 import 'bookmark_page.dart';
 import 'comic_list_page.dart';
@@ -61,10 +62,10 @@ class _MainShellPageState extends State<MainShellPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               onTabChange: (i) => setState(() => _index = i),
               tabs: const [
-                GButton(icon: Icons.home_rounded, text: 'Trang chủ'),
-                GButton(icon: Icons.history, text: 'Mới cập nhật'),
-                GButton(icon: Icons.bookmark_border_rounded, text: 'Bookmark'),
-                GButton(icon: Icons.account_circle_rounded, text: 'Tài khoản'),
+                GButton(icon: LineIcons.home, text: 'Trang chủ'),
+                GButton(icon: LineIcons.compass, text: 'Mới cập nhật'),
+                GButton(icon: LineIcons.bookmark, text: 'Bookmark'),
+                GButton(icon: IconData(0xe043, fontFamily: 'MaterialIcons'), text: 'Tài khoản'),
               ],
             ),
           ),
